@@ -1,0 +1,52 @@
+---
+name: design-a-band
+description: >-
+  Use when asked to design, draft, compose, build, or optimize a band of
+  creatures for mythxengine — "make a band that survives", "design a creature
+  team", "what composition wins", "spend my budget on parts". Covers the
+  part-economy (body + behavior parts on a fixed budget) and the design loop:
+  read the catalog, draft within budget, run, read the outcome, iterate.
+---
+
+# Designing a mythxengine band
+
+You compose a **band of creatures from parts** on a fixed point budget, then test
+it in a generated survival world. The composition that survives is a fact about
+the *worlds*, not one map — so iterate against the outcome, don't guess.
+
+## The loop
+
+1. **Read the design space.** Call `mythx_part_catalog`. It returns the budget,
+   the body stats (hp / attack / reach / speed / haul) and their per-point costs,
+   the chassis (with the fighting-chassis surcharge), the behavior parts and
+   their costs, and the roster JSON schema. The baseline body is free — you only
+   pay for points above it.
+
+2. **Compose a band within budget.** A band is a roster of creatures, each a
+   **body** (what it can physically do) plus a **behavior recipe** (a chassis +
+   parts + traits — what its brain does). Specialize and combine:
+   - a **hauler**: high `haul` + `Forages` + `{"Works":"Gatherer"}` — banks food.
+   - a **scout**: high `speed` + `Forages` + `Wayfarer` — finds food fast.
+   - a **fighter**: high `attack` on a `Skirmisher` chassis + `GearSeeker`.
+   - a **builder**: `{"Works":"Builder"}` (raises a hearth from timber).
+   Scarcity forces tradeoffs — you can't max everything. Sum the part costs and
+   stay at or under the budget.
+
+3. **Run it.** Call `mythx_draft_and_run` with the roster JSON (optionally a
+   `seed`). The host validates the build first: an over-budget or malformed band
+   comes back `accepted: false` with a `reason` — cut a part and retry. An
+   accepted band plays itself and reports `survivors` (of the band), `foraged`
+   (food eaten), and `windows` (turns weathered).
+
+4. **Iterate.** Read the outcome and adjust. Fewer survivors? More food-finding
+   (speed, more foragers) or toughness (hp). Run a few **seeds** — a band that
+   wins one map may not win the distribution; prefer compositions that survive
+   across seeds.
+
+## Notes
+- Parts that take a kind are tagged objects: `{"Works":"Gatherer"}`,
+  `{"Socializes":"Caretaker"}`. Plain parts are strings: `"Forages"`, `"Raids"`.
+- A fighting chassis only pays off where there's something to fight; in a solo
+  survival world, foraging and toughness win. Match the band to the world.
+- The host binary must be built (`cargo build -p mythx_host`); the plugin's
+  `host_bin` config points at it.

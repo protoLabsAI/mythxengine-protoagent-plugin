@@ -1,0 +1,126 @@
+"""MythxEngine plugin core — the part catalog + the draft-and-run loop.
+
+Kept free of any protoAgent / langchain import so it can be unit-tested on its
+own; `__init__.py` wraps these in LangChain `@tool`s. The draft-and-run shells
+out to a built `mythx_host` (`serve --draft`), exactly as the roster ladder does.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+# The part catalog — mirrors `worldplay`'s `PartCatalog::standard()` + the recipe
+# vocabulary, so the agent can design a band it can afford before submitting it.
+# (The host is authoritative: `draft_and_run` validates server-side.)
+PART_CATALOG: dict = {
+    "budget": 40,
+    "baseline_body_free": {"hp": 10, "attack": 1, "reach": 1, "speed": 1, "haul": 1},
+    "body_cost_per_point_above_baseline": {
+        "hp": 0.5,
+        "attack": 3,
+        "reach": 4,
+        "speed": 3,
+        "haul": 1,
+    },
+    "chassis": {
+        "Survivor": 0,
+        "Prey": 0,
+        "Wanderer": 0,
+        "Skirmisher": 4,
+        "Brawler": 4,
+        "Turret": 4,
+        "PackHunter": 4,
+    },
+    "behavior_part_costs": {
+        "Forages": 1,
+        "Works": 2,
+        "Trades": 2,
+        "Caravans": 2,
+        "Raids": 3,
+        "GearSeeker": 2,
+        "Guards": 2,
+        "Rescues": 2,
+        "Socializes": 1,
+        "Wayfarer": 1,
+        "Herald": 1,
+        "Juvenile": 1,
+        "Mentor": 1,
+    },
+    "work_kinds": ["Gatherer", "Builder", "CampBuilder", "Hoarder"],
+    "social_kinds": ["Socialite", "Caretaker", "Avenger"],
+    "trait_costs": {"Greedy": 2, "Hardy": 2, "Bold": 2, "Discerning": 2},
+    "roster_schema": {
+        "creatures": [
+            {
+                "body": {"hp": "int", "attack": "int", "reach": "int", "speed": "int", "haul": "int"},
+                "recipe": {
+                    "chassis": "<one of chassis>",
+                    "parts": ["Forages", {"Works": "Gatherer"}, "Wayfarer"],
+                    "traits": ["Bold"],
+                },
+            }
+        ]
+    },
+    "notes": (
+        "Baseline body is free; you pay per point above it. A fighting chassis "
+        "(Skirmisher/Brawler/Turret/PackHunter) costs a surcharge. Works/Socializes "
+        "are tagged parts, e.g. {\"Works\": \"Gatherer\"}. Compose within the budget; "
+        "the host rejects over-budget builds."
+    ),
+}
+
+
+def run_draft(host_bin: str, roster: dict, seed: int = 0, timeout: float = 180.0) -> dict:
+    """Validate + run a drafted band autonomously in a generated survival world.
+
+    Returns a result dict: ``accepted`` (bool), and on acceptance ``survivors`` /
+    ``band_size`` / ``windows`` / ``foraged``; on rejection, ``reason`` (the
+    host's gate message — e.g. over budget). The band plays itself
+    (recipe-as-agent, in-process), so this measures the *composition*.
+    """
+    creatures = roster.get("creatures") if isinstance(roster, dict) else None
+    if not creatures:
+        return {"accepted": False, "reason": "empty band — add at least one creature"}
+
+    tmp = Path(tempfile.mkdtemp(prefix="mythx_draft_"))
+    roster_file = tmp / "roster.json"
+    roster_file.write_text(json.dumps(roster))
+    out_dir = tmp / "out"
+
+    cmd = [
+        host_bin, "serve", "placeholder", str(out_dir),
+        "--draft", str(roster_file), "--seed", str(seed), "--addr", "127.0.0.1:0",
+    ]
+    for i in range(len(creatures)):
+        cmd += ["--in-process", f"operator_a_{i}_0"]
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        return {"accepted": False, "reason": f"mythx_host not found at '{host_bin}' — build it: cargo build -p mythx_host"}
+    except subprocess.TimeoutExpired:
+        return {"accepted": False, "reason": "run timed out"}
+
+    if proc.returncode != 0:
+        # Rejected (over budget / malformed) — surface the host's gate message.
+        blob = (proc.stderr or proc.stdout or "").strip()
+        reason = next(
+            (ln.split("mythx_host:", 1)[-1].strip() for ln in blob.splitlines() if "invalid draft" in ln or "malformed" in ln),
+            blob.splitlines()[-1] if blob else "rejected",
+        )
+        return {"accepted": False, "reason": reason}
+
+    rec = out_dir / "recorder.jsonl"
+    text = rec.read_text() if rec.exists() else ""
+    deaths = text.count('"type":"died"')  # solo world → every death is a band member
+    return {
+        "accepted": True,
+        "band_size": len(creatures),
+        "survivors": max(0, len(creatures) - deaths),
+        "windows": text.count('"frame":"resolution"'),
+        "foraged": text.count('"type":"consumed"'),
+        "seed": seed,
+    }

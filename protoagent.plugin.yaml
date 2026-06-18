@@ -1,0 +1,26 @@
+id: mythxengine
+name: MythxEngine — design a survival band
+version: 0.1.0
+description: >-
+  Compose a band of creatures from PARTS (body + behavior) on a fixed budget and
+  test it in a generated survival world — the mythxengine part-economy as agent
+  tools. The agent becomes a creature designer running the spore loop: read the
+  part catalog, draft a band within budget, run it, read the outcome, iterate.
+  Shipped disabled — enable with `plugins: { enabled: [mythxengine] }`.
+enabled: false
+
+# Declarative (not yet enforced) — surfaced in the console for transparency.
+capabilities:
+  network: []
+  filesystem: workspace   # writes a temp roster + reads the run's recording
+  subprocess: ["mythx_host"]   # shells out to the built host binary
+
+# Plugin config (ADR 0019). `host_bin` points at the mythx_host built from the
+# mythxengine-sdk repo (`cargo build -p mythx_host`). A fork sets its own path.
+config_section: mythxengine
+config:
+  host_bin: "target/debug/mythx_host"
+  default_seed: 0
+settings:
+  - { key: host_bin, label: "mythx_host binary", type: string, description: "Path to the built mythx_host (cargo build -p mythx_host)." }
+  - { key: default_seed, label: "Default world seed", type: number, description: "Seed for the generated world when a tool call omits one." }
