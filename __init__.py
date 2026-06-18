@@ -1,16 +1,18 @@
-"""MythxEngine protoAgent plugin — design a survival band from parts, test it.
+"""MythxEngine protoAgent plugin — design a band, then join a game and play it.
 
-Two tools turn the agent into a creature designer:
-  - `mythx_part_catalog` — the parts you can buy (body + behavior), their costs,
-    and the budget. The design space.
-  - `mythx_draft_and_run` — submit a band (BandRoster JSON); the host validates
-    the build against the budget, then runs it autonomously in a generated
-    world. Returns the outcome (survivors / foraged / windows) so the agent can
-    iterate — the spore loop.
+Tools (the agent's hands):
+  - `mythx_part_catalog` — the design space (body + behavior parts, costs, budget).
+  - `mythx_draft_and_run` — compose a band, validate the build, run it, read the
+    outcome (the spore loop).
+  - `mythx_join_game` — join a running game server as a faction and command its
+    band over the wire.
 
-A plugin is a directory with a `protoagent.plugin.yaml` manifest and this module
-exposing `register(registry)` (ADR 0001). The core logic lives in `engine.py`
-(langchain-free, unit-tested); here we wrap it as LangChain tools.
+A console **view** (ADR 0026) — a rail dashboard to join a game from a form and
+watch the agent play, window by window.
+
+A plugin is a directory with `protoagent.plugin.yaml` + this module's
+`register(registry)` (ADR 0001). Core logic lives in `engine.py` (the catalog +
+draft-and-run) and `live.py` (the join/play session) — both langchain-free.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import json
 
 from langchain_core.tools import tool
 
-from . import engine
+from . import engine, live
 
 
 def _make_tools(host_bin: str, default_seed: int):
@@ -32,20 +34,10 @@ def _make_tools(host_bin: str, default_seed: int):
 
     @tool
     def mythx_draft_and_run(roster_json: str, seed: int | None = None) -> str:
-        """Draft a band and run it autonomously in a generated survival world.
-
-        `roster_json` is a BandRoster JSON, e.g.:
-        {"creatures": [
-          {"body": {"hp":16,"attack":1,"reach":1,"speed":1,"haul":6},
-           "recipe": {"chassis":"Survivor","parts":["Forages",{"Works":"Gatherer"}],"traits":[]}},
-          {"body": {"hp":10,"attack":1,"reach":1,"speed":3,"haul":1},
-           "recipe": {"chassis":"Survivor","parts":["Forages","Wayfarer"],"traits":[]}}
-        ]}
-
-        The host validates the build against the budget (over-budget → rejected
-        with a reason), then the band plays itself and the result reports
-        survivors / foraged / windows. Iterate: adjust parts, run again.
-        """
+        """Draft a band (a BandRoster JSON — see mythx_part_catalog for the schema)
+        and run it autonomously in a generated survival world. The host validates
+        the build against the budget; the result reports survivors / foraged /
+        windows so you can iterate."""
         try:
             roster = json.loads(roster_json)
         except json.JSONDecodeError as exc:
@@ -53,7 +45,111 @@ def _make_tools(host_bin: str, default_seed: int):
         s = default_seed if seed is None else int(seed)
         return json.dumps(engine.run_draft(host_bin, roster, seed=s))
 
-    return [mythx_part_catalog, mythx_draft_and_run]
+    @tool
+    def mythx_join_game(server: str, faction: str = "operator_a") -> str:
+        """Join a running mythxengine game server and command a faction's band.
+
+        `server` is the host's address (e.g. "192.168.1.50:9000"); `faction` is
+        "operator_a" or "operator_b". The band plays a forager strategy and the
+        console view shows it window by window. Returns the initial status; the
+        game begins once every pawn has a driver."""
+        return json.dumps(live.join_game(server, faction))
+
+    return [mythx_part_catalog, mythx_draft_and_run, mythx_join_game]
+
+
+def _build_router():
+    """The console view + its join/status routes — mounted at /plugins/mythxengine
+    (ADR 0018/0026). The `/view` iframe posts to `join` and polls `status`."""
+    from fastapi import APIRouter, Body
+    from fastapi.responses import HTMLResponse, JSONResponse
+
+    router = APIRouter()
+
+    @router.post("/join")
+    async def _join(payload: dict = Body(...)) -> JSONResponse:
+        server = (payload.get("server") or "").strip()
+        faction = (payload.get("faction") or "operator_a").strip()
+        if not server:
+            return JSONResponse({"error": "server address required"}, status_code=400)
+        return JSONResponse(live.join_game(server, faction))
+
+    @router.get("/status")
+    async def _status() -> JSONResponse:
+        return JSONResponse(live.current_status())
+
+    @router.get("/view")
+    async def _view() -> HTMLResponse:
+        return HTMLResponse(_VIEW_HTML)
+
+    return router
+
+
+_VIEW_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;height:100%;background:#0a0f14;color:#e6e6e6;
+    font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}
+  h1{color:#9b87f2;margin:0 0 4px;font-size:20px} .sub{color:#9aa0aa;font-size:13px;margin:0 0 18px}
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+  input,select{background:#161b22;color:#e6e6e6;border:1px solid #2a313a;border-radius:6px;padding:8px 10px;font-size:13px}
+  input{min-width:200px} button{background:#9b87f2;color:#0a0f14;border:0;border-radius:6px;padding:9px 16px;font-weight:700;cursor:pointer}
+  button:hover{filter:brightness(1.08)} .panel{margin-top:18px;background:#11161c;border:1px solid #20262e;border-radius:8px;padding:16px}
+  .k{color:#9aa0aa;font-size:12px} .v{color:#e6e6e6;font-size:15px;font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px}
+  .acts{margin-top:12px;font-family:ui-monospace,monospace;font-size:12px;color:#46c46a}
+  .done{color:#9b87f2} .err{color:#e26d6d}
+</style></head><body>
+  <h1>Join a mythxengine game</h1>
+  <p class="sub">Point at a running server, claim a faction, and watch your agent's band play it.</p>
+  <div class="row">
+    <input id="server" placeholder="host:port  (e.g. 192.168.1.50:9000)" />
+    <select id="faction"><option>operator_a</option><option>operator_b</option></select>
+    <button id="join">Join &amp; Play</button>
+  </div>
+  <div class="panel" id="panel"><span class="k">not joined — enter a server and join.</span></div>
+<script>
+  // ADR 0026 handshake: the console posts the bearer + theme tokens on load.
+  let bearer = null;
+  window.addEventListener("message", (e) => {
+    if (e && e.data && e.data.type === "protoagent:init") {
+      bearer = e.data.bearer || null;
+      const t = e.data.theme || {};
+      if (t.accent) document.documentElement.style.setProperty("--accent", t.accent);
+    }
+  });
+  const $ = (id) => document.getElementById(id);
+  const hdr = () => bearer ? { "Authorization": "Bearer " + bearer } : {};
+
+  $("join").onclick = async () => {
+    const server = $("server").value.trim();
+    if (!server) { $("panel").innerHTML = '<span class="err">enter a server address.</span>'; return; }
+    $("panel").innerHTML = '<span class="k">joining…</span>';
+    await fetch("join", { method: "POST", headers: { "content-type": "application/json", ...hdr() },
+      body: JSON.stringify({ server, faction: $("faction").value }) });
+    poll();
+  };
+
+  function render(s) {
+    if (s.idle) { $("panel").innerHTML = '<span class="k">not joined — enter a server and join.</span>'; return; }
+    const acts = Object.entries(s.last_actions || {}).map(([c, a]) => c + "→" + a).join("  ");
+    const state = s.error ? '<span class="err">error: ' + s.error + '</span>'
+      : s.done ? '<span class="done">game over</span>' : '<span class="v">playing…</span>';
+    $("panel").innerHTML =
+      '<div class="grid">' +
+      '<div><div class="k">faction</div><div class="v">' + s.faction + '</div></div>' +
+      '<div><div class="k">window</div><div class="v">' + s.window + '</div></div>' +
+      '<div><div class="k">elapsed</div><div class="v">' + s.elapsed_s + 's</div></div>' +
+      '<div><div class="k">state</div><div>' + state + '</div></div>' +
+      '</div><div class="acts">' + (acts || "&nbsp;") + '</div>';
+  }
+  async function poll() {
+    try {
+      const s = await (await fetch("status", { headers: hdr() })).json();
+      render(s);
+      if (!s.idle && !s.done && !s.error) setTimeout(poll, 1000);
+    } catch (e) { $("panel").innerHTML = '<span class="err">' + e + '</span>'; }
+  }
+  poll();
+</script></body></html>"""
 
 
 def register(registry) -> None:
@@ -63,4 +159,5 @@ def register(registry) -> None:
     default_seed = int(cfg.get("default_seed", 0))
     for t in _make_tools(host_bin, default_seed):
         registry.register_tool(t)
-    registry.register_skill_dir("skills")  # the design-a-band SKILL
+    registry.register_skill_dir("skills")
+    registry.register_router(_build_router())  # → /plugins/mythxengine/{view,join,status}

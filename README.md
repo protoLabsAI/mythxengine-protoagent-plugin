@@ -12,6 +12,11 @@ and the spore loop as agent tools.
   build against the budget (over-budget → rejected with a reason), then runs the
   band autonomously in a generated world and returns the outcome (survivors /
   foraged / windows). The agent iterates.
+- **`mythx_join_game`** — join a running game **server** as a faction and command
+  its band over the wire (the network-multiplayer client, in-plugin).
+- A **console view** (rail icon → `/plugins/mythxengine/view`) — a join-and-watch
+  dashboard: enter a server, claim a faction, and watch the agent's band play it
+  window by window.
 - **`design-a-band`** skill — teaches the compose → validate → run → iterate loop.
 
 ## Requires

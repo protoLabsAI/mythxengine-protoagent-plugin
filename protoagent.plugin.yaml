@@ -24,3 +24,13 @@ config:
 settings:
   - { key: host_bin, label: "mythx_host binary", type: string, description: "Path to the built mythx_host (cargo build -p mythx_host)." }
   - { key: default_seed, label: "Default world seed", type: number, description: "Seed for the generated world when a tool call omits one." }
+
+# Console view (ADR 0026) — a rail icon opening a join-and-watch dashboard: enter
+# a running game server, claim a faction, and watch the agent's band play it
+# window by window. Served by this plugin's router (see __init__.py `/view`).
+views:
+  - { id: mythxengine, label: "MythxEngine", icon: "Swords", path: "/plugins/mythxengine/view" }
+
+# Requires the mythx_sdk operator client (pip install python/mythx_sdk) for live
+# play, and the mythx_host binary for the design tools.
+requires_python: ["mythx_sdk"]
