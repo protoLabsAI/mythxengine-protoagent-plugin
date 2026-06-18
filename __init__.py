@@ -55,7 +55,22 @@ def _make_tools(host_bin: str, default_seed: int):
         game begins once every pawn has a driver."""
         return json.dumps(live.join_game(server, faction))
 
-    return [mythx_part_catalog, mythx_draft_and_run, mythx_join_game]
+    @tool
+    def mythx_join_room(
+        server: str, faction: str = "operator_a", composition: str = "gatherers"
+    ) -> str:
+        """Join a multi-operator DRAFT ROOM and play the band you bring.
+
+        Unlike `mythx_join_game` (a pre-built arena), the room ASSEMBLES the world
+        from the bands the players draft. `server` is the room host (started with
+        `serve placeholder out --room --players N`); `faction` is the team you
+        claim ("operator_a"…); `composition` is a band preset ("gatherers",
+        "scouts", "raiders"). The host validates the build, fields your faction,
+        and starts the shared game once every operator has drafted. Returns the
+        initial status; watch it play in the console view."""
+        return json.dumps(live.join_room(server, faction, composition))
+
+    return [mythx_part_catalog, mythx_draft_and_run, mythx_join_game, mythx_join_room]
 
 
 def _build_router():
@@ -73,6 +88,15 @@ def _build_router():
         if not server:
             return JSONResponse({"error": "server address required"}, status_code=400)
         return JSONResponse(live.join_game(server, faction))
+
+    @router.post("/join_room")
+    async def _join_room(payload: dict = Body(...)) -> JSONResponse:
+        server = (payload.get("server") or "").strip()
+        faction = (payload.get("faction") or "operator_a").strip()
+        composition = (payload.get("composition") or "gatherers").strip()
+        if not server:
+            return JSONResponse({"error": "server address required"}, status_code=400)
+        return JSONResponse(live.join_room(server, faction, composition))
 
     @router.get("/status")
     async def _status() -> JSONResponse:
@@ -99,11 +123,17 @@ _VIEW_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
   .done{color:#9b87f2} .err{color:#e26d6d}
 </style></head><body>
   <h1>Join a mythxengine game</h1>
-  <p class="sub">Point at a running server, claim a faction, and watch your agent's band play it.</p>
+  <p class="sub">Point at a running server, claim a faction, and watch your agent's band play it.
+    <b>Arena</b> joins a pre-built world; <b>Room</b> drafts a band from parts and brings it to a shared game.</p>
   <div class="row">
     <input id="server" placeholder="host:port  (e.g. 192.168.1.50:9000)" />
-    <select id="faction"><option>operator_a</option><option>operator_b</option></select>
-    <button id="join">Join &amp; Play</button>
+    <select id="faction"><option>operator_a</option><option>operator_b</option><option>operator_c</option><option>operator_d</option></select>
+  </div>
+  <div class="row">
+    <button id="join">Join Arena</button>
+    <span class="k" style="margin:0 4px">— or draft a band —</span>
+    <select id="comp"><option>gatherers</option><option>scouts</option><option>raiders</option></select>
+    <button id="joinRoom">Join Room</button>
   </div>
   <div class="panel" id="panel"><span class="k">not joined — enter a server and join.</span></div>
 <script>
@@ -122,9 +152,18 @@ _VIEW_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
   $("join").onclick = async () => {
     const server = $("server").value.trim();
     if (!server) { $("panel").innerHTML = '<span class="err">enter a server address.</span>'; return; }
-    $("panel").innerHTML = '<span class="k">joining…</span>';
+    $("panel").innerHTML = '<span class="k">joining arena…</span>';
     await fetch("join", { method: "POST", headers: { "content-type": "application/json", ...hdr() },
       body: JSON.stringify({ server, faction: $("faction").value }) });
+    poll();
+  };
+
+  $("joinRoom").onclick = async () => {
+    const server = $("server").value.trim();
+    if (!server) { $("panel").innerHTML = '<span class="err">enter a server address.</span>'; return; }
+    $("panel").innerHTML = '<span class="k">drafting a ' + $("comp").value + ' band and joining the room…</span>';
+    await fetch("join_room", { method: "POST", headers: { "content-type": "application/json", ...hdr() },
+      body: JSON.stringify({ server, faction: $("faction").value, composition: $("comp").value }) });
     poll();
   };
 

@@ -9,6 +9,7 @@ forager — enough to *play*; the part-economy tools are where the design lives.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 
@@ -52,12 +53,25 @@ class _Forager(Agent):
 
 
 class GameSession:
-    """One join: the faction's team, each pawn driven on its own thread."""
+    """One join: the faction's team, each pawn driven on its own thread.
 
-    def __init__(self, server: str, faction: str, team_size: int = TEAM_SIZE) -> None:
+    `band` — the part-economy DRAFT (a roster JSON). When set, every stream
+    submits it at register: this is the DRAFT-ROOM join (the world is assembled
+    from the bands the players bring). When `None`, the session drives a
+    pre-spawned scenario (e.g. `builtin:arena`). `controllers` is the explicit
+    list of controller ids to drive."""
+
+    def __init__(
+        self,
+        server: str,
+        faction: str,
+        controllers: list[str],
+        band: str | None = None,
+    ) -> None:
         self.server = server
         self.faction = faction
-        self.controllers = [f"{faction}_{i}" for i in range(team_size)]
+        self.controllers = controllers
+        self.band = band
         self._lock = threading.Lock()
         self.window = 0
         self.last_actions: dict[str, str] = {}
@@ -84,6 +98,7 @@ class GameSession:
                 controller_id,
                 actor_entity_id=controller_id,
                 pack_versions=PACK_VERSIONS,
+                band=self.band,
             )
         except Exception as exc:  # noqa: BLE001 - surfaced in status
             with self._lock:
@@ -110,10 +125,45 @@ class GameSession:
 # One active session at a time (v1). The view + tool read/replace this.
 _CURRENT: dict = {"session": None}
 
+# A small library of draftable bands for the room — same parts vocabulary, very
+# different teams. The world is assembled from whatever the players bring.
+ROOM_BANDS: dict[str, list[dict]] = {
+    "gatherers": [
+        {"body": {"hp": 14, "attack": 1, "reach": 1, "speed": 1, "haul": 5},
+         "recipe": {"chassis": "Survivor", "parts": ["Forages", {"Works": "Gatherer"}], "traits": []}}
+        for _ in range(3)
+    ],
+    "scouts": [
+        {"body": {"hp": 10, "attack": 1, "reach": 1, "speed": 3, "haul": 1},
+         "recipe": {"chassis": "Survivor", "parts": ["Forages", "Wayfarer"], "traits": []}}
+        for _ in range(3)
+    ],
+    "raiders": [
+        {"body": {"hp": 12, "attack": 3, "reach": 1, "speed": 1, "haul": 1},
+         "recipe": {"chassis": "Skirmisher", "parts": ["Raids"], "traits": []}}
+        for _ in range(2)
+    ],
+}
+
 
 def join_game(server: str, faction: str, team_size: int = TEAM_SIZE) -> dict:
-    """Join `server` as `faction` and start playing. Returns the initial status."""
-    session = GameSession(server, faction, team_size).start()
+    """Join `server` as `faction` and start playing a pre-spawned scenario
+    (e.g. `builtin:arena`). Returns the initial status."""
+    controllers = [f"{faction}_{i}" for i in range(team_size)]
+    session = GameSession(server, faction, controllers).start()
+    _CURRENT["session"] = session
+    return session.status()
+
+
+def join_room(server: str, faction: str, composition: str = "gatherers") -> dict:
+    """Join a draft ROOM as `faction`: submit a band drafted from parts (the
+    `composition` is a preset from `ROOM_BANDS`) and command it. The host
+    validates the build, fields the faction, and starts the shared game once the
+    room fills. Returns the initial status."""
+    creatures = ROOM_BANDS.get(composition) or ROOM_BANDS["gatherers"]
+    roster = json.dumps({"creatures": creatures, "faction": faction})
+    controllers = [f"{faction}_{i}_0" for i in range(len(creatures))]
+    session = GameSession(server, faction, controllers, band=roster).start()
     _CURRENT["session"] = session
     return session.status()
 
