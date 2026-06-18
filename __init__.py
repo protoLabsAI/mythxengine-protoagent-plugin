@@ -56,24 +56,55 @@ def _make_tools(host_bin: str, default_seed: int):
         return json.dumps(live.join_game(server, faction))
 
     @tool
+    def mythx_draft_cost(roster_json: str) -> str:
+        """Pre-flight a band against the budget WITHOUT running a game (instant).
+
+        Pass a BandRoster JSON (see mythx_part_catalog for the schema); returns
+        whether the build is legal, its total cost, the budget, and points
+        remaining — so you can iterate on a composition cheaply before fielding
+        it. The host is authoritative: a build this reports `ok` will be admitted
+        at register."""
+        try:
+            roster = json.loads(roster_json)
+        except json.JSONDecodeError as exc:
+            return json.dumps({"ok": False, "reason": f"roster_json is not valid JSON: {exc}"})
+        return json.dumps(engine.draft_cost(host_bin, roster))
+
+    @tool
     def mythx_join_room(
-        server: str, faction: str = "operator_a", composition: str = "gatherers"
+        server: str,
+        faction: str = "operator_a",
+        composition: str = "gatherers",
+        roster_json: str | None = None,
     ) -> str:
         """Join a multi-operator DRAFT ROOM and play the band you bring.
 
         Unlike `mythx_join_game` (a pre-built arena), the room ASSEMBLES the world
         from the bands the players draft. `server` is the room host (started with
         `serve placeholder out --room --players N`); `faction` is the team you
-        claim ("operator_a"…); `composition` is a band preset ("gatherers",
-        "scouts", "raiders"). The host validates the build, fields your faction,
-        and starts the shared game once every operator has drafted. Returns the
-        initial status; watch it play in the console view."""
-        return json.dumps(live.join_room(server, faction, composition))
+        claim ("operator_a"…). Pass `roster_json` to field a CUSTOM band you
+        composed (cost-check it first with mythx_draft_cost); otherwise
+        `composition` picks a preset ("gatherers", "scouts", "raiders"). The host
+        validates the build, fields your faction, and starts the shared game once
+        every operator has drafted. Returns the initial status."""
+        roster = None
+        if roster_json:
+            try:
+                roster = json.loads(roster_json)
+            except json.JSONDecodeError as exc:
+                return json.dumps({"idle": True, "error": f"roster_json is not valid JSON: {exc}"})
+        return json.dumps(live.join_room(server, faction, composition, roster=roster))
 
-    return [mythx_part_catalog, mythx_draft_and_run, mythx_join_game, mythx_join_room]
+    return [
+        mythx_part_catalog,
+        mythx_draft_and_run,
+        mythx_draft_cost,
+        mythx_join_game,
+        mythx_join_room,
+    ]
 
 
-def _build_router():
+def _build_router(host_bin: str):
     """The console view + its join/status routes — mounted at /plugins/mythxengine
     (ADR 0018/0026). The `/view` iframe posts to `join` and polls `status`."""
     from fastapi import APIRouter, Body
@@ -89,6 +120,18 @@ def _build_router():
             return JSONResponse({"error": "server address required"}, status_code=400)
         return JSONResponse(live.join_game(server, faction))
 
+    @router.post("/draft_cost")
+    async def _draft_cost(payload: dict = Body(...)) -> JSONResponse:
+        roster = payload.get("roster")
+        if isinstance(roster, str):
+            try:
+                roster = json.loads(roster) if roster.strip() else None
+            except json.JSONDecodeError as exc:
+                return JSONResponse({"ok": False, "reason": f"not valid JSON: {exc}"})
+        if not roster:
+            return JSONResponse({"ok": False, "reason": "compose a band first"})
+        return JSONResponse(engine.draft_cost(host_bin, roster))
+
     @router.post("/join_room")
     async def _join_room(payload: dict = Body(...)) -> JSONResponse:
         server = (payload.get("server") or "").strip()
@@ -96,7 +139,16 @@ def _build_router():
         composition = (payload.get("composition") or "gatherers").strip()
         if not server:
             return JSONResponse({"error": "server address required"}, status_code=400)
-        return JSONResponse(live.join_room(server, faction, composition))
+        roster = payload.get("roster")
+        if isinstance(roster, str):
+            if roster.strip():
+                try:
+                    roster = json.loads(roster)
+                except json.JSONDecodeError as exc:
+                    return JSONResponse({"idle": True, "error": f"band JSON invalid: {exc}"})
+            else:
+                roster = None
+        return JSONResponse(live.join_room(server, faction, composition, roster=roster))
 
     @router.get("/status")
     async def _status() -> JSONResponse:
@@ -133,8 +185,18 @@ _VIEW_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
     <button id="join">Join Arena</button>
     <span class="k" style="margin:0 4px">— or draft a band —</span>
     <select id="comp"><option>gatherers</option><option>scouts</option><option>raiders</option></select>
+    <button id="seed" title="load this preset into the composer below">Edit preset ↓</button>
     <button id="joinRoom">Join Room</button>
   </div>
+  <details id="composer" style="margin-top:6px">
+    <summary style="cursor:pointer;color:#9aa0aa;font-size:13px">Compose a custom band (overrides the preset)</summary>
+    <textarea id="roster" spellcheck="false" placeholder='{"creatures":[{"body":{"hp":14,"attack":1,"reach":1,"speed":1,"haul":5},"recipe":{"chassis":"Survivor","parts":["Forages",{"Works":"Gatherer"}],"traits":[]}}]}'
+      style="width:100%;min-height:120px;margin-top:8px;background:#0d1117;color:#cdd6e0;border:1px solid #2a313a;border-radius:6px;padding:10px;font-family:ui-monospace,monospace;font-size:12px;box-sizing:border-box"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="check">Check cost</button>
+      <span id="cost" class="k">edit the JSON, then check it against the 40-point budget.</span>
+    </div>
+  </details>
   <div class="panel" id="panel"><span class="k">not joined — enter a server and join.</span></div>
 <script>
   // ADR 0026 handshake: the console posts the bearer + theme tokens on load.
@@ -158,12 +220,37 @@ _VIEW_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
     poll();
   };
 
+  // Presets, so "Edit preset" can seed the composer with a working band.
+  const PRESETS = {
+    gatherers: {creatures: Array.from({length:3}, () => ({body:{hp:14,attack:1,reach:1,speed:1,haul:5},recipe:{chassis:"Survivor",parts:["Forages",{Works:"Gatherer"}],traits:[]}}))},
+    scouts: {creatures: Array.from({length:3}, () => ({body:{hp:10,attack:1,reach:1,speed:3,haul:1},recipe:{chassis:"Survivor",parts:["Forages","Wayfarer"],traits:[]}}))},
+    raiders: {creatures: Array.from({length:2}, () => ({body:{hp:12,attack:3,reach:1,speed:1,haul:1},recipe:{chassis:"Skirmisher",parts:["Raids"],traits:[]}}))},
+  };
+
+  $("seed").onclick = () => {
+    $("roster").value = JSON.stringify(PRESETS[$("comp").value] || PRESETS.gatherers, null, 2);
+    $("composer").open = true;
+    $("cost").textContent = "edit the JSON, then check it against the 40-point budget.";
+  };
+
+  $("check").onclick = async () => {
+    const roster = $("roster").value.trim();
+    if (!roster) { $("cost").innerHTML = '<span class="err">compose a band first.</span>'; return; }
+    $("cost").textContent = "checking…";
+    const r = await (await fetch("draft_cost", { method: "POST", headers: { "content-type": "application/json", ...hdr() },
+      body: JSON.stringify({ roster }) })).json();
+    if (r.ok) $("cost").innerHTML = '<span class="done">✓ legal — cost ' + r.cost + '/' + r.budget + ' (' + r.remaining + ' left), ' + r.creatures + ' creatures</span>';
+    else $("cost").innerHTML = '<span class="err">✗ ' + (r.reason || 'rejected') + '</span>';
+  };
+
   $("joinRoom").onclick = async () => {
     const server = $("server").value.trim();
     if (!server) { $("panel").innerHTML = '<span class="err">enter a server address.</span>'; return; }
-    $("panel").innerHTML = '<span class="k">drafting a ' + $("comp").value + ' band and joining the room…</span>';
+    const roster = $("roster").value.trim();  // custom band overrides the preset
+    const what = roster ? "your composed band" : "a " + $("comp").value + " band";
+    $("panel").innerHTML = '<span class="k">drafting ' + what + ' and joining the room…</span>';
     await fetch("join_room", { method: "POST", headers: { "content-type": "application/json", ...hdr() },
-      body: JSON.stringify({ server, faction: $("faction").value, composition: $("comp").value }) });
+      body: JSON.stringify({ server, faction: $("faction").value, composition: $("comp").value, roster }) });
     poll();
   };
 
@@ -199,4 +286,5 @@ def register(registry) -> None:
     for t in _make_tools(host_bin, default_seed):
         registry.register_tool(t)
     registry.register_skill_dir("skills")
-    registry.register_router(_build_router())  # → /plugins/mythxengine/{view,join,status}
+    # → /plugins/mythxengine/{view,join,join_room,draft_cost,status}
+    registry.register_router(_build_router(host_bin))

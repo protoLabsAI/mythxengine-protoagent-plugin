@@ -32,16 +32,25 @@ the *worlds*, not one map — so iterate against the outcome, don't guess.
    Scarcity forces tradeoffs — you can't max everything. Sum the part costs and
    stay at or under the budget.
 
-3. **Run it.** Call `mythx_draft_and_run` with the roster JSON (optionally a
-   `seed`). The host validates the build first: an over-budget or malformed band
-   comes back `accepted: false` with a `reason` — cut a part and retry. An
-   accepted band plays itself and reports `survivors` (of the band), `foraged`
-   (food eaten), and `windows` (turns weathered).
+3. **Cost-check it (cheap).** Call `mythx_draft_cost` with the roster JSON — it
+   returns `ok`, the total `cost`, the `budget`, and points `remaining`
+   **instantly** (no game runs). This is the tight inner loop: adjust parts until
+   the build is legal and spends the budget the way you want, *before* paying for
+   a run.
 
-4. **Iterate.** Read the outcome and adjust. Fewer survivors? More food-finding
+4. **Run it.** Call `mythx_draft_and_run` with the roster JSON (optionally a
+   `seed`). The host re-validates, then the band plays itself and reports
+   `survivors` (of the band), `foraged` (food eaten), and `windows` (turns
+   weathered).
+
+5. **Iterate.** Read the outcome and adjust. Fewer survivors? More food-finding
    (speed, more foragers) or toughness (hp). Run a few **seeds** — a band that
    wins one map may not win the distribution; prefer compositions that survive
    across seeds.
+
+6. **Take it to a room (optional).** Call `mythx_join_room` with your composed
+   `roster_json` to field the band against other operators in a shared world —
+   the design loop's payoff. Watch it play in the console view.
 
 ## Notes
 - Parts that take a kind are tagged objects: `{"Works":"Gatherer"}`,

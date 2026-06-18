@@ -14,12 +14,17 @@ and the spore loop as agent tools.
   foraged / windows). The agent iterates.
 - **`mythx_join_game`** — join a running game **server** as a faction and command
   its band over the wire (the network-multiplayer client, in-plugin).
+- **`mythx_draft_cost`** — pre-flight a band against the budget **without running
+  a game** (instant): legal? total cost, budget, points left. The cheap inner
+  loop of composing — iterate a build before fielding it.
 - **`mythx_join_room`** — join a multi-operator **draft room**: submit a band
-  drafted from parts and play it in a shared game the host assembles from every
-  player's draft (the build is budget-validated at register).
+  (a preset, or a **custom roster** you composed) and play it in a shared game
+  the host assembles from every player's draft (the build is budget-validated at
+  register).
 - A **console view** (rail icon → `/plugins/mythxengine/view`) — a join-and-watch
-  dashboard: **Join Arena** (a pre-built world) or **Join Room** (draft a band and
-  bring it), then watch the agent's band play it window by window.
+  dashboard: **Join Arena** (a pre-built world) or **Join Room** (preset or a
+  custom band you compose + cost-check in-panel), then watch it play window by
+  window.
 - **`design-a-band`** skill — teaches the compose → validate → run → iterate loop.
 
 ## Requires

@@ -155,15 +155,28 @@ def join_game(server: str, faction: str, team_size: int = TEAM_SIZE) -> dict:
     return session.status()
 
 
-def join_room(server: str, faction: str, composition: str = "gatherers") -> dict:
-    """Join a draft ROOM as `faction`: submit a band drafted from parts (the
-    `composition` is a preset from `ROOM_BANDS`) and command it. The host
-    validates the build, fields the faction, and starts the shared game once the
-    room fills. Returns the initial status."""
-    creatures = ROOM_BANDS.get(composition) or ROOM_BANDS["gatherers"]
-    roster = json.dumps({"creatures": creatures, "faction": faction})
+def join_room(
+    server: str,
+    faction: str,
+    composition: str = "gatherers",
+    roster: "dict | str | None" = None,
+) -> dict:
+    """Join a draft ROOM as `faction`: submit a band drafted from parts and
+    command it. Pass `roster` (a dict or JSON string) to field a CUSTOM band the
+    agent composed; otherwise the `composition` preset from `ROOM_BANDS` is used.
+    The host validates the build, fields the faction, and starts the shared game
+    once the room fills. Returns the initial status."""
+    if roster is not None:
+        spec = json.loads(roster) if isinstance(roster, str) else dict(roster)
+        creatures = spec.get("creatures") or []
+    else:
+        creatures = ROOM_BANDS.get(composition) or ROOM_BANDS["gatherers"]
+        spec = {"creatures": creatures}
+    if not creatures:
+        return {"idle": True, "error": "empty band — compose at least one creature"}
+    spec["faction"] = faction  # the lobby hint maps this band → these controllers
     controllers = [f"{faction}_{i}_0" for i in range(len(creatures))]
-    session = GameSession(server, faction, controllers, band=roster).start()
+    session = GameSession(server, faction, controllers, band=json.dumps(spec)).start()
     _CURRENT["session"] = session
     return session.status()
 

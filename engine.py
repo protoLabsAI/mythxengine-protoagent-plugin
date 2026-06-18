@@ -73,6 +73,34 @@ PART_CATALOG: dict = {
 }
 
 
+def draft_cost(host_bin: str, roster: dict, timeout: float = 20.0) -> dict:
+    """Pre-flight: COST a drafted band against the budget WITHOUT running a game.
+
+    Shells `mythx_host draft check` (the authoritative gate, instant — no
+    simulation). Returns ``ok`` (bool), ``cost`` / ``budget`` / ``remaining``,
+    ``creatures``, and on a bad build ``reason``. The composer calls this so the
+    agent can iterate on a band cheaply before fielding it."""
+    if not isinstance(roster, dict) or not roster.get("creatures"):
+        return {"ok": False, "reason": "empty band — add at least one creature", "budget": PART_CATALOG["budget"]}
+    tmp = Path(tempfile.mkdtemp(prefix="mythx_cost_"))
+    roster_file = tmp / "roster.json"
+    roster_file.write_text(json.dumps(roster))
+    try:
+        proc = subprocess.run(
+            [host_bin, "draft", "check", str(roster_file)],
+            capture_output=True, text=True, timeout=timeout,
+        )
+    except FileNotFoundError:
+        return {"ok": False, "reason": f"mythx_host not found at '{host_bin}' — build it: cargo build -p mythx_host"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "reason": "cost check timed out"}
+    out = (proc.stdout or "").strip()
+    try:
+        return json.loads(out.splitlines()[-1]) if out else {"ok": False, "reason": "no output"}
+    except (json.JSONDecodeError, IndexError):
+        return {"ok": False, "reason": (proc.stderr or out or "cost check failed").strip()}
+
+
 def run_draft(host_bin: str, roster: dict, seed: int = 0, timeout: float = 180.0) -> dict:
     """Validate + run a drafted band autonomously in a generated survival world.
 
