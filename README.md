@@ -28,32 +28,40 @@ and the spore loop as agent tools.
 - **`design-a-band`** skill — teaches the compose → validate → run → iterate loop.
 
 ## Requires
-The `mythx_host` binary, built from this repo:
+The plugin is pure Python — it shells out to the **`mythx_host`** binary (the
+deterministic engine) and talks to it over gRPC. The binary is **not** in this
+plugin; build it from the engine repo and point `host_bin` at it:
 
 ```bash
-cargo build -p mythx_host    # → target/debug/mythx_host
+git clone https://github.com/protoLabsAI/mythxengine-sdk
+cd mythxengine-sdk && cargo build -p mythx_host    # → target/debug/mythx_host
 ```
 
-The plugin shells out to it (`serve --draft`, recipe-as-agent in-process). Point
-the `host_bin` config at the binary.
+(`mythx_draft_and_run`/`mythx_draft_cost` run `mythx_host serve --draft` with the
+band as an in-process agent; `mythx_join_game`/`mythx_join_room` connect to a
+running `mythx_host serve` over the wire.)
 
 ## Install (into a protoAgent fork)
 
-**By git URL (distribution).** This plugin lives in a *subdir* of the mythxengine-sdk
-Cargo workspace, and protoAgent's installer reads the manifest at the clone root
-only — so it can't be installed from this repo directly. Instead it's mirrored to
-its own repo (`protoLabsAI/mythxengine-protoagent-plugin`) on every `v*` tag by
-[`.github/workflows/publish-plugin.yml`](../../.github/workflows/publish-plugin.yml).
-Operators install from the mirror and pin a version:
+The plugin's source lives in the engine repo (`protoLabsAI/mythxengine-sdk`,
+under `integrations/protoagent-plugin/`) and is published to its own repo,
+**`protoLabsAI/mythxengine-protoagent-plugin`**, for git-URL install (protoAgent's
+installer reads the manifest at the clone root).
+
+**By git URL (distribution).** Install and pin a version:
 
 ```bash
-python -m server plugin install https://github.com/protoLabsAI/mythxengine-protoagent-plugin --ref v0.2.0
+python -m server plugin install https://github.com/protoLabsAI/mythxengine-protoagent-plugin --ref v0.1.0
 python -m server plugin install-deps mythxengine   # installs requires_python (mythx_sdk)
 ```
 
-`install` and `install-deps` and `enable` are all explicit by design (ADR 0027).
-Note: `mythx_sdk` is not on PyPI — install it from this repo
-(`pip install ./python/mythx_sdk`) if `install-deps` can't resolve it.
+`install`, `install-deps`, and `enable` are all explicit by design (ADR 0027).
+`mythx_sdk` is not on PyPI — if `install-deps` can't resolve it, install it
+straight from the engine repo:
+
+```bash
+pip install "git+https://github.com/protoLabsAI/mythxengine-sdk.git#subdirectory=python/mythx_sdk"
+```
 
 **By drop-in (local dev).** Copy — or symlink, to keep edits live — this directory
 into the fork's `plugins/mythxengine/`:
@@ -73,9 +81,10 @@ mythxengine:
 
 ## Layout
 ```
-protoagent.plugin.yaml   # manifest (id, config, settings)
-__init__.py              # register(registry) → the two tools + the skill
-engine.py                # the catalog + draft-and-run core (langchain-free, testable)
+protoagent.plugin.yaml   # manifest (id, config, settings, the console view)
+__init__.py              # register(registry) → 5 tools + the view router + the skill
+engine.py                # catalog + draft-and-run core (langchain-free, testable)
+live.py                  # the join/play session (mythx_join_game / mythx_join_room)
 skills/design-a-band/SKILL.md
 ```
 
