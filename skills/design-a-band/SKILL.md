@@ -31,6 +31,12 @@ the *worlds*, not one map — so iterate against the outcome, don't guess.
    - a **builder**: `{"Works":"Builder"}` (raises a hearth from timber).
    Scarcity forces tradeoffs — you can't max everything. Sum the part costs and
    stay at or under the budget.
+   - **Types (rock-paper-scissors):** give a creature a `damage_kind`
+     (`pierce`/`slash`/`blunt`) and/or `armor_kind` (`plate`/`chain`/`leather`)
+     for 2 pts each — see `type_matrix` in the catalog. A type is strong vs one
+     armor (150%), weak vs another (50%), neutral vs untyped. It's a *gamble* on
+     what the enemy fields: pierce shreds chain but bounces off plate. In a
+     versus room, reading/countering the opponent's type beats raw stats.
 
 3. **Cost-check it (cheap).** Call `mythx_draft_cost` with the roster JSON — it
    returns `ok`, the total `cost`, the `budget`, and points `remaining`

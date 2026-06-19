@@ -53,10 +53,20 @@ PART_CATALOG: dict = {
     "work_kinds": ["Gatherer", "Builder", "CampBuilder", "Hoarder"],
     "social_kinds": ["Socialite", "Caretaker", "Avenger"],
     "trait_costs": {"Greedy": 2, "Hardy": 2, "Bold": 2, "Discerning": 2, "Wary": 2},
+    "type_cost": 2,
+    "damage_types": ["pierce", "slash", "blunt"],
+    "armor_types": ["plate", "chain", "leather"],
+    "type_matrix": {
+        "_note": "% damage of damage_kind vs armor_kind; 100 = neutral (default). A clean cycle.",
+        "pierce": {"chain": 150, "plate": 50},
+        "slash": {"leather": 150, "chain": 50},
+        "blunt": {"plate": 150, "leather": 50},
+    },
     "roster_schema": {
         "creatures": [
             {
-                "body": {"hp": "int", "attack": "int", "reach": "int", "speed": "int", "haul": "int", "armor": "int"},
+                "body": {"hp": "int", "attack": "int", "reach": "int", "speed": "int", "haul": "int",
+                         "armor": "int", "damage_kind": "<damage_type or omit>", "armor_kind": "<armor_type or omit>"},
                 "recipe": {
                     "chassis": "<one of chassis>",
                     "parts": ["Forages", {"Works": "Gatherer"}, "Wayfarer"],
@@ -70,6 +80,10 @@ PART_CATALOG: dict = {
         "damage soak (each blow reduced by it, min 1 still lands) — buy it to survive a "
         "fighting band; the `Wary` trait makes a creature flee a hunter while there's "
         "still room (not just when it's adjacent), so speed + cover become a real escape. "
+        "TYPES (the rock-paper-scissors): give a creature a `damage_kind` and/or `armor_kind` "
+        "(2 pts each) — see `type_matrix`. A type is strong vs one armor (150%), weak vs "
+        "another (50%), neutral vs untyped, so it's a gamble: reading the opponent's type "
+        "(scout the field) beats out-spending it. e.g. pierce shreds chain but bounces off plate. "
         "A fighting chassis (Skirmisher/Brawler/Turret/PackHunter) costs a surcharge. "
         "Works/Socializes are tagged parts, e.g. {\"Works\": \"Gatherer\"}. Compose within "
         "the budget; the host rejects over-budget builds."
