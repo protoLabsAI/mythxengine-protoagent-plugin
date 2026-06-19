@@ -17,7 +17,8 @@ from pathlib import Path
 # (The host is authoritative: `draft_and_run` validates server-side.)
 PART_CATALOG: dict = {
     "budget": 40,
-    "baseline_body_free": {"hp": 10, "attack": 1, "reach": 1, "speed": 1, "haul": 1, "armor": 0},
+    "baseline_body_free": {"hp": 10, "attack": 1, "reach": 1, "speed": 1, "haul": 1, "armor": 0,
+                           "stamina": 6, "insulation": 0},
     "body_cost_per_point_above_baseline": {
         "hp": 0.5,
         "attack": 4,
@@ -25,6 +26,8 @@ PART_CATALOG: dict = {
         "reach": 4,
         "speed": 3,
         "haul": 1,
+        "stamina": 1,
+        "insulation": 1,
     },
     "chassis": {
         "Survivor": 0,
@@ -66,7 +69,8 @@ PART_CATALOG: dict = {
         "creatures": [
             {
                 "body": {"hp": "int", "attack": "int", "reach": "int", "speed": "int", "haul": "int",
-                         "armor": "int", "damage_kind": "<damage_type or omit>", "armor_kind": "<armor_type or omit>"},
+                         "armor": "int", "stamina": "int (default 6)", "insulation": "int (cold worlds)",
+                         "damage_kind": "<damage_type or omit>", "armor_kind": "<armor_type or omit>"},
                 "recipe": {
                     "chassis": "<one of chassis>",
                     "parts": ["Forages", {"Works": "Gatherer"}, "Wayfarer"],
@@ -80,6 +84,9 @@ PART_CATALOG: dict = {
         "damage soak (each blow reduced by it, min 1 still lands) — buy it to survive a "
         "fighting band; the `Wary` trait makes a creature flee a hunter while there's "
         "still room (not just when it's adjacent), so speed + cover become a real escape. "
+        "ENDURANCE: `stamina` (default 6) is the tiles it can move before resting — buy it "
+        "for a kiter/runner that sustains the chase. `insulation` shrugs off cold per window "
+        "(only bites in a cold world). `Berserk` makes a cornered non-fighter bite back. "
         "TYPES (the rock-paper-scissors): give a creature a `damage_kind` and/or `armor_kind` "
         "(2 pts each) — see `type_matrix`. A type is strong vs one armor (150%), weak vs "
         "another (50%), neutral vs untyped, so it's a gamble: reading the opponent's type "
