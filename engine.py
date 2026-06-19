@@ -17,10 +17,11 @@ from pathlib import Path
 # (The host is authoritative: `draft_and_run` validates server-side.)
 PART_CATALOG: dict = {
     "budget": 40,
-    "baseline_body_free": {"hp": 10, "attack": 1, "reach": 1, "speed": 1, "haul": 1},
+    "baseline_body_free": {"hp": 10, "attack": 1, "reach": 1, "speed": 1, "haul": 1, "armor": 0},
     "body_cost_per_point_above_baseline": {
         "hp": 0.5,
         "attack": 3,
+        "armor": 3,
         "reach": 4,
         "speed": 3,
         "haul": 1,
@@ -51,24 +52,27 @@ PART_CATALOG: dict = {
     },
     "work_kinds": ["Gatherer", "Builder", "CampBuilder", "Hoarder"],
     "social_kinds": ["Socialite", "Caretaker", "Avenger"],
-    "trait_costs": {"Greedy": 2, "Hardy": 2, "Bold": 2, "Discerning": 2},
+    "trait_costs": {"Greedy": 2, "Hardy": 2, "Bold": 2, "Discerning": 2, "Wary": 2},
     "roster_schema": {
         "creatures": [
             {
-                "body": {"hp": "int", "attack": "int", "reach": "int", "speed": "int", "haul": "int"},
+                "body": {"hp": "int", "attack": "int", "reach": "int", "speed": "int", "haul": "int", "armor": "int"},
                 "recipe": {
                     "chassis": "<one of chassis>",
                     "parts": ["Forages", {"Works": "Gatherer"}, "Wayfarer"],
-                    "traits": ["Bold"],
+                    "traits": ["Wary"],
                 },
             }
         ]
     },
     "notes": (
-        "Baseline body is free; you pay per point above it. A fighting chassis "
-        "(Skirmisher/Brawler/Turret/PackHunter) costs a surcharge. Works/Socializes "
-        "are tagged parts, e.g. {\"Works\": \"Gatherer\"}. Compose within the budget; "
-        "the host rejects over-budget builds."
+        "Baseline body is free; you pay per point above it. DEFENSE: `armor` is flat "
+        "damage soak (each blow reduced by it, min 1 still lands) — buy it to survive a "
+        "fighting band; the `Wary` trait makes a creature flee a hunter while there's "
+        "still room (not just when it's adjacent), so speed + cover become a real escape. "
+        "A fighting chassis (Skirmisher/Brawler/Turret/PackHunter) costs a surcharge. "
+        "Works/Socializes are tagged parts, e.g. {\"Works\": \"Gatherer\"}. Compose within "
+        "the budget; the host rejects over-budget builds."
     ),
 }
 
