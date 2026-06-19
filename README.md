@@ -38,8 +38,31 @@ The plugin shells out to it (`serve --draft`, recipe-as-agent in-process). Point
 the `host_bin` config at the binary.
 
 ## Install (into a protoAgent fork)
-Copy this directory into the fork's `plugins/mythxengine/`, or install by git
-URL per protoAgent's plugin distribution (ADR 0027). Then enable + configure:
+
+**By git URL (distribution).** This plugin lives in a *subdir* of the mythxengine-sdk
+Cargo workspace, and protoAgent's installer reads the manifest at the clone root
+only — so it can't be installed from this repo directly. Instead it's mirrored to
+its own repo (`protoLabsAI/mythxengine-protoagent-plugin`) on every `v*` tag by
+[`.github/workflows/publish-plugin.yml`](../../.github/workflows/publish-plugin.yml).
+Operators install from the mirror and pin a version:
+
+```bash
+python -m server plugin install https://github.com/protoLabsAI/mythxengine-protoagent-plugin --ref v0.2.0
+python -m server plugin install-deps mythxengine   # installs requires_python (mythx_sdk)
+```
+
+`install` and `install-deps` and `enable` are all explicit by design (ADR 0027).
+Note: `mythx_sdk` is not on PyPI — install it from this repo
+(`pip install ./python/mythx_sdk`) if `install-deps` can't resolve it.
+
+**By drop-in (local dev).** Copy — or symlink, to keep edits live — this directory
+into the fork's `plugins/mythxengine/`:
+
+```bash
+ln -s /path/to/mythxengine-sdk/integrations/protoagent-plugin /path/to/protoAgent/plugins/mythxengine
+```
+
+**Then enable + configure** (either install path):
 
 ```yaml
 plugins: { enabled: [mythxengine] }
