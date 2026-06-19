@@ -20,8 +20,8 @@ PART_CATALOG: dict = {
     "baseline_body_free": {"hp": 10, "attack": 1, "reach": 1, "speed": 1, "haul": 1, "armor": 0},
     "body_cost_per_point_above_baseline": {
         "hp": 0.5,
-        "attack": 3,
-        "armor": 3,
+        "attack": 4,
+        "armor": 2,
         "reach": 4,
         "speed": 3,
         "haul": 1,
