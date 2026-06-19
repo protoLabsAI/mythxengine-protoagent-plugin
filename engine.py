@@ -52,7 +52,7 @@ PART_CATALOG: dict = {
     },
     "work_kinds": ["Gatherer", "Builder", "CampBuilder", "Hoarder"],
     "social_kinds": ["Socialite", "Caretaker", "Avenger"],
-    "trait_costs": {"Greedy": 2, "Hardy": 2, "Bold": 2, "Discerning": 2, "Wary": 2},
+    "trait_costs": {"Greedy": 2, "Hardy": 2, "Bold": 2, "Discerning": 2, "Wary": 2, "Berserk": 2},
     "type_cost": 2,
     "damage_types": ["pierce", "slash", "blunt"],
     "armor_types": ["plate", "chain", "leather"],
