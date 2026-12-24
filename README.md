@@ -1,5 +1,10 @@
 # MythxEngine — a protoAgent plugin
 
+> **You cannot use this plugin outside protoLabs yet.** It needs the mythxengine
+> engine and Python SDK, which are in a private repo. It will not work until the
+> engine is published. The public `protoLabsAI/mythxengine` repo is a separate web
+> game and does not provide them.
+
 Turn a [protoAgent](https://github.com/protoLabsAI/protoAgent) agent into a
 **creature designer**: it composes a band of creatures from parts on a fixed
 budget and tests it in a generated mythxengine survival world — the part-economy
@@ -28,43 +33,46 @@ and the spore loop as agent tools.
 - **`design-a-band`** skill — teaches the compose → validate → run → iterate loop.
 
 ## Requires
-The plugin is pure Python — it shells out to the **`mythx_host`** binary (the
-deterministic engine) and talks to it over gRPC. The binary is **not** in this
-plugin; build it from the engine repo and point `host_bin` at it:
+Two things from the private engine repo (`protoLabsAI/mythxengine-sdk`):
+
+- **`mythx_sdk`**, the Python client. The plugin imports it when it loads, so
+  without it no tool loads, including the design tools.
+- **`mythx_host`**, the engine binary. Build it and point `host_bin` at it:
 
 ```bash
-git clone https://github.com/protoLabsAI/mythxengine-sdk
+git clone https://github.com/protoLabsAI/mythxengine-sdk   # private repo
 cd mythxengine-sdk && cargo build -p mythx_host    # → target/debug/mythx_host
 ```
 
-(`mythx_draft_and_run`/`mythx_draft_cost` run `mythx_host serve --draft` with the
-band as an in-process agent; `mythx_join_game`/`mythx_join_room` connect to a
-running `mythx_host serve` over the wire.)
+`mythx_draft_and_run` runs `mythx_host serve ... --draft` with the band as an
+in-process agent. `mythx_draft_cost` runs `mythx_host draft check`.
+`mythx_join_game` and `mythx_join_room` connect to a running `mythx_host serve`
+over the network.
 
-## Install (into a protoAgent fork)
+## Install (into a protoAgent checkout)
 
 The plugin's source lives in the engine repo (`protoLabsAI/mythxengine-sdk`,
 under `integrations/protoagent-plugin/`) and is published to its own repo,
 **`protoLabsAI/mythxengine-protoagent-plugin`**, for git-URL install (protoAgent's
 installer reads the manifest at the clone root).
 
-**By git URL (distribution).** Install and pin a version:
+**By git URL (distribution).** Install a pinned version, from your protoAgent
+checkout or in the console under Settings → Plugins:
 
 ```bash
 python -m server plugin install https://github.com/protoLabsAI/mythxengine-protoagent-plugin --ref v0.1.0
-python -m server plugin install-deps mythxengine   # installs requires_python (mythx_sdk)
 ```
 
-`install`, `install-deps`, and `enable` are all explicit by design (ADR 0027).
-`mythx_sdk` is not on PyPI — if `install-deps` can't resolve it, install it
-straight from the engine repo:
+`plugin install-deps` does not install `mythx_sdk` for this plugin. Install it
+into the Python environment that runs protoAgent (needs access to the private
+repo):
 
 ```bash
-pip install "git+https://github.com/protoLabsAI/mythxengine-sdk.git#subdirectory=python/mythx_sdk"
+uv pip install "git+https://github.com/protoLabsAI/mythxengine-sdk.git#subdirectory=python/mythx_sdk"
 ```
 
 **By drop-in (local dev).** Copy — or symlink, to keep edits live — this directory
-into the fork's `plugins/mythxengine/`:
+into the checkout's `plugins/mythxengine/`:
 
 ```bash
 ln -s /path/to/mythxengine-sdk/integrations/protoagent-plugin /path/to/protoAgent/plugins/mythxengine
@@ -78,6 +86,8 @@ mythxengine:
   host_bin: /path/to/mythxengine-sdk/target/debug/mythx_host
   default_seed: 0
 ```
+
+Then ask the agent: *"Design a band of creatures for mythxengine and test it."*
 
 ## Layout
 ```
