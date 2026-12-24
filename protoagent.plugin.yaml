@@ -6,6 +6,7 @@ description: >-
   test it in a generated survival world — the mythxengine part-economy as agent
   tools. The agent becomes a creature designer running the spore loop: read the
   part catalog, draft a band within budget, run it, read the outcome, iterate.
+  Needs the mythxengine engine and SDK, which are not public yet.
   Shipped disabled — enable with `plugins: { enabled: [mythxengine] }`.
 enabled: false
 
@@ -31,6 +32,7 @@ settings:
 views:
   - { id: mythxengine, label: "MythxEngine", icon: "Swords", path: "/plugins/mythxengine/view" }
 
-# Requires the mythx_sdk operator client (pip install python/mythx_sdk) for live
-# play, and the mythx_host binary for the design tools.
+# Requires the mythx_sdk operator client (pip install python/mythx_sdk) for the
+# plugin to load at all, and the mythx_host binary for the design tools. protoAgent
+# does not read `requires_python`, so `plugin install-deps` does not install it.
 requires_python: ["mythx_sdk"]
